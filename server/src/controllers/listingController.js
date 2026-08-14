@@ -73,15 +73,43 @@ exports.createListing= async (req,res)=>{
   }
 };
 
-exports.allListings = async (req,res)=>{
-    try{
-        const listings = await Listing.find({status: "ACTIVE"}).populate('seller', 'name email department year hostel avatar');
-        return res.status(200).json({listings});
-    }catch (err) {
-    console.error(err);
-    return res.status(500).json({ message: 'Server error' });
-  }
-}
+exports.allListings = async (req, res) => {
+    try {
+        const page = parseInt(req.query.page) || 1;
+        const limit = parseInt(req.query.limit) || 10;
+
+        const skip = (page - 1) * limit;
+
+        const total = await Listing.countDocuments({
+            status: "ACTIVE"
+        });
+
+        const listings = await Listing.find({
+            status: "ACTIVE"
+        })
+        .populate('seller', 'name department year hostel avatar')
+        .skip(skip)
+        .limit(limit);
+
+        const totalPages = Math.ceil(total / limit);
+
+        return res.status(200).json({
+            listings,
+            pagination: {
+                page,
+                limit,
+                total,
+                totalPages
+            }
+        });
+
+    } catch (err) {
+        console.error(err);
+        return res.status(500).json({
+            message: 'Server error'
+        });
+    }
+};
 
 exports.showListing= async (req,res) =>{
     try{
@@ -121,8 +149,6 @@ exports.updateListing = async(req,res)=>{
         return res.status(200).json({listing});
     }
     return res.status(403).json({ message: 'Forbidden' });
-
-
 }
 
 exports.deleteListing = async(req,res)=>{

@@ -35,11 +35,7 @@ const listingValidationSchema = Joi.object({
 
     location: Joi.string()
         .trim()
-        .required(),
-
-    images: Joi.array()
-        .items(Joi.string().uri())
-        .default([])
+        .required()
 });
 
 
@@ -50,9 +46,14 @@ exports.createListing= async (req,res)=>{
             message:result.error.details[0].message
         })
     }
+    // console.log(req.body);
+    // console.log(req.files);
+    // res.json({message:"working"})
     try {
     const userId = req.user && req.user.userId;
     if (!userId) return res.status(401).json({ message: 'Authentication required' });
+    const imageUrls = req.files ? req.files.map(file => file.path) : [];
+
     
     const listing = new Listing({
         title: result.value.title,
@@ -61,7 +62,7 @@ exports.createListing= async (req,res)=>{
         price: result.value.price,
         condition: result.value.condition,
         location: result.value.location,
-        images: result.value.images,
+        images: imageUrls,
         seller:userId
     })
 
@@ -77,16 +78,55 @@ exports.allListings = async (req, res) => {
     try {
         const page = parseInt(req.query.page) || 1;
         const limit = parseInt(req.query.limit) || 10;
+        const searchTerm = req.query.search;
+        const sort = req.query.sort
 
         const skip = (page - 1) * limit;
+        let query = { status: "ACTIVE" };
 
-        const total = await Listing.countDocuments({
-            status: "ACTIVE"
-        });
+        if (searchTerm) {
+            query.$or = [
+                    { title: { $regex: searchTerm, $options: "i" } },
+                    { description: { $regex: searchTerm, $options: "i" } }
+                ]
+        }
+        let sortConfig = {};
 
-        const listings = await Listing.find({
-            status: "ACTIVE"
-        })
+        if (sort === "price_asc") {
+        sortConfig = { price: 1, _id: 1 };
+        } else if (sort === "price_desc") {
+        sortConfig = { price: -1, _id: 1 };
+        } else {
+        sortConfig = { createdAt: -1, _id: -1 };
+        }
+
+        if(req.query.category){
+            query.category=req.query.category 
+        }
+        if(req.query.condition){
+            query.condition=req.query.condition
+        }
+        const minPrice = parseInt(req.query.minPrice);
+        const maxPrice = parseInt(req.query.maxPrice);
+
+        if (minPrice || maxPrice) {
+            query.price = {};
+
+            if (minPrice) {
+                query.price.$gte = minPrice;
+            }
+
+            if (maxPrice) {
+                query.price.$lte = maxPrice;
+            }
+        }
+        if(req.query.location){
+            query.location=req.query.location
+        }
+        const total = await Listing.countDocuments(query);
+
+        const listings = await Listing.find(query)
+        .sort(sortConfig)
         .populate('seller', 'name department year hostel avatar')
         .skip(skip)
         .limit(limit);
@@ -113,7 +153,7 @@ exports.allListings = async (req, res) => {
 
 exports.showListing= async (req,res) =>{
     try{
-        const listing = await Listing.findById(req.params.id).populate('seller', 'name email department year hostel avatar')
+        const listing = await Listing.findById(req.params.id).populate('seller', 'name department year hostel avatar')
         if(!listing)return res.status(404).json({ message: '404 not found' });
         return res.status(200).json({listing});
     }catch (err) {
@@ -136,7 +176,7 @@ exports.updateListing = async(req,res)=>{
     
     const listing = await Listing.findById(req.params.id);
     if(!listing)return res.status(404).json({ message: '404 not found' });
-
+    const imageUrls = req.files ? req.files.map(file => file.path) : [];
     if(listing.seller.toString() === userId){
         listing.title = result.value.title;
         listing.description = result.value.description;
@@ -144,7 +184,7 @@ exports.updateListing = async(req,res)=>{
         listing.price = result.value.price;
         listing.condition = result.value.condition;
         listing.location = result.value.location;
-        listing.images = result.value.images;
+        listing.images = imageUrls;
         await listing.save();
         return res.status(200).json({listing});
     }

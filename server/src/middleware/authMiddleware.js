@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
+const User = require('../models/userModel');
 
-module.exports = (req, res, next) => {
+module.exports = async (req, res, next) => {
   try {
     const token = req.cookies && req.cookies.token;
     if (!token) {
@@ -14,10 +15,20 @@ module.exports = (req, res, next) => {
     }
 
     const payload = jwt.verify(token, secret);
-    // Keep payload minimal: userId and role
+    
+    // Check user status in database
+    const user = await User.findById(payload.userId);
+    if (!user) {
+      return res.status(404).json({ message: 'User not found' });
+    }
+
+    if (user.status === "SUSPENDED") {
+      return res.status(403).json({ message: 'User account is suspended' });
+    }
+
     req.user = {
-      userId: payload.userId,
-      role: payload.role
+      userId: user._id.toString(),
+      role: user.role
     };
 
     next();

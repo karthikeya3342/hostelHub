@@ -49,6 +49,12 @@ const userSchema = new Schema({
         type: String,
         enum: ["STUDENT", "MODERATOR", "ADMIN"],
         default: "STUDENT"
+    },
+
+    status: {
+        type: String,
+        enum: ["ACTIVE", "SUSPENDED"],
+        default: "ACTIVE"
     }
 }, {
     timestamps: true

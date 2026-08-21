@@ -123,6 +123,9 @@ exports.allListings = async (req, res) => {
         if(req.query.location){
             query.location=req.query.location
         }
+        if(req.query.seller){
+            query.seller=req.query.seller
+        }
         const total = await Listing.countDocuments(query);
 
         const listings = await Listing.find(query)
@@ -156,11 +159,24 @@ exports.showListing= async (req,res) =>{
         const listing = await Listing.findById(req.params.id).populate('seller', 'name department year hostel avatar')
         if(!listing)return res.status(404).json({ message: '404 not found' });
         return res.status(200).json({listing});
-    }catch (err) {
-    console.error(err);
-    return res.status(500).json({ message: 'Server error' });
-  }
-}
+    } catch (err) {
+        console.error(err);
+        return res.status(500).json({ message: 'Server error' });
+    }
+};
+
+exports.myListings = async (req, res) => {
+    try {
+        const userId = req.user.userId;
+        const listings = await Listing.find({ seller: userId })
+            .sort({ createdAt: -1 })
+            .populate('seller', 'name department year hostel avatar');
+        return res.status(200).json({ listings });
+    } catch (err) {
+        console.error(err);
+        return res.status(500).json({ message: 'Server error' });
+    }
+};
 
 
 
@@ -199,8 +215,9 @@ exports.deleteListing = async(req,res)=>{
     if(!listing)return res.status(404).send();
 
     if(listing.seller.toString() === userId){
-        await Listing.findByIdAndDelete(listing._id);
-        return res.status(204).send();
+        listing.status = "REMOVED";
+        await listing.save();
+        return res.status(200).json({ message: "Listing marked as removed", listing });
     }
     return res.status(403).json({ message: 'Forbidden' });
 }
